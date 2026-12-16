@@ -3,7 +3,7 @@
  * Plugin Name:       Cache Blockers
  * Plugin URI:        https://github.com/iammehedi1/cache-blockers
  * Description:       Explains why a page is not cached (cookies, Cache-Control, sessions, DONOTCACHEPAGE, Vary) and which plugin, theme or mu-plugin caused it. Does nothing for visitors unless an administrator runs a signed check.
- * Version:           1.0.1
+ * Version:           1.0.2
  * Requires at least: 6.2
  * Requires PHP:      7.4
  * Author:            Mehedi Hassan
@@ -18,7 +18,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'CACHE_BLOCKERS_VERSION', '1.0.1' );
+define( 'CACHE_BLOCKERS_VERSION', '1.0.2' );
 define( 'CACHE_BLOCKERS_FILE', __FILE__ );
 define( 'CACHE_BLOCKERS_DIR', __DIR__ );
 

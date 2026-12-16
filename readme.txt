@@ -4,7 +4,7 @@ Tags: cache, performance, page cache, cdn, diagnostics
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -52,7 +52,7 @@ No. It does not change persistent settings other than its own two (a secret and 
 
 == Changelog ==
 
-= Unreleased =
+= 1.0.2 =
 * Audit fixes: redirect chains past three hops and redirect loops return an error instead of a 3xx report labeled cacheable; the first plugin after Cache Blockers in load order is attributed correctly (including symlinked plugin directories); reports never expose absolute server paths; cookie redaction covers `wp_headers`, malformed and already-redacted headers; repeated `Surrogate-Control`, `X-LiteSpeed-Cache-Control` and `Expires` headers are all inspected; `Cache-Control` parsing honours quoted values and invalid numeric directives; the debug-header settings checkbox can be unchecked; malformed `url` query input is ignored instead of crashing; forbidden Tools requests use HTTP 403.
 
 = 1.0.1 =

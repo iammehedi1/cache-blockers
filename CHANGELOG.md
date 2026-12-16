@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 - 2026-12-17
 
 - Correctness: redirect chains past `MAX_HOPS`, self-redirects and redirects to another host return errors (status 400 for REST) instead of reporting a 3xx response as cacheable.
 - Correctness: the first plugin loaded after Cache Blockers is now attributed to its load window, and symlinked plugin directories are matched through `realpath`; duplicate identical header lines are diffed individually; repeated `Surrogate-Control`, `X-LiteSpeed-Cache-Control` and `Expires` headers are all inspected, including semicolon-separated surrogate values, with whitespace-normalised PHP/response comparison; `Surrogate-Control: max-age=05` is no longer treated as `max-age=0`.

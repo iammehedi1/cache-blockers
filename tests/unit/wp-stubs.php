@@ -8,7 +8,7 @@
 // phpcs:ignoreFile -- test harness stubs, not plugin runtime.
 
 if ( ! defined( 'CACHE_BLOCKERS_VERSION' ) ) {
-	define( 'CACHE_BLOCKERS_VERSION', '1.0.1' );
+	define( 'CACHE_BLOCKERS_VERSION', '1.0.2' );
 }
 if ( ! defined( 'CACHE_BLOCKERS_FILE' ) ) {
 	define( 'CACHE_BLOCKERS_FILE', dirname( __DIR__, 2 ) . '/cache-blockers.php' );
