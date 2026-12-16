@@ -24,7 +24,17 @@ Or open **Tools > Cache Blockers**, or click **Cache check** in the toolbar on a
 
 ## Example output
 
-Real reports for every fixture scenario are rendered on the [demo page](https://iammehedi1.github.io/cache-blockers/), and the CLI table output of each CI run is in the `e2e-*` artifacts (`cli-contact.txt`, `cli-clean.txt`, `cli-explain.txt`).
+From CI run [49846562612](https://github.com/iammehedi1/cache-blockers/actions/runs/49846562612) (WordPress 7.2, PHP 8.3), scenario `session-shortcode`: a form shortcode calls `session_start()` while the block theme renders.
+
+```
+BLOCKED  http://127.0.0.1:11280/contact/  HTTP 200  47 ms  3 blocker(s), 0 warning(s)
+severity  finding                              source                             confidence            where
+blocker   PHP session cookie PHPSESSID         CB Fixture: Session Form (plugin)  inferred (shortcode)  {closure}
+blocker   Cache-Control: no-store, no-cache    CB Fixture: Session Form (plugin)  inferred (shortcode)  {closure}
+blocker   PHP session started (session_start)  CB Fixture: Session Form (plugin)  inferred (shortcode)  {closure}
+```
+
+All 16 scenario reports are rendered on the [demo page](https://iammehedi1.github.io/cache-blockers/); raw JSON and CLI text are in each run's `e2e-*` artifacts.
 
 ## How it works
 
