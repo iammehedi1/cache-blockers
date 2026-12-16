@@ -57,7 +57,7 @@ Non-obvious decisions:
 - **Sentinels between callbacks.** On a traced request the tracer inserts a callback after every original callback of each hook as it fires. A header that appears between two sentinels was sent by exactly one callback. Plugin file includes (`plugin_loaded`), theme `functions.php`, the template file, shortcodes (`do_shortcode_tag`) and dynamic blocks (`render_block`) get their own windows.
 - **Exact only when proven.** `nocache_headers()`, `wp_get_nocache_headers()` and LiteSpeed's `litespeed_control_set_nocache` are caught with a backtrace; the first frame outside core names the caller and line. Everything else is labelled inferred, with the window and every candidate.
 - **PHP vs response.** The report compares `headers_list()` in PHP with the HTTP response, so a cookie or header added by nginx, a load balancer or a CDN is attributed to "after PHP", not to a plugin.
-- **Visitors pay nothing.** Without the header the plugin includes one file, registers four hooks that never fire for anonymous visitors, reads no option and sends no header. CI asserts this with a probe.
+- **Visitors pay nothing.** Without the header the plugin includes one file, registers two hooks (`admin_bar_init`, `rest_api_init`) that never fire for anonymous page requests, reads no option and sends no header. CI asserts this with a probe.
 
 ## What it detects
 
@@ -81,7 +81,7 @@ The knowledge base (`data/knowledge-base.json`) covers WooCommerce, PHP sessions
 |---|---|---|
 | PHPCS (WordPress, PHPCompatibilityWP 7.4+) | local + CI | `vendor/bin/phpcs` |
 | PHPStan level 8 with WordPress stubs | local + CI | `vendor/bin/phpstan analyse` |
-| PHPUnit: token, path resolution, analyzer, knowledge base | local + CI (PHP 7.4, 8.3, 8.5) | `vendor/bin/phpunit` |
+| PHPUnit: token, path resolution, components, analyzer, knowledge base, checker, admin, tracer | local + CI (PHP 7.4, 8.3, 8.5) | `vendor/bin/phpunit` |
 | 16 attribution scenarios with fixture plugins, mu-plugin and block theme on real WordPress | CI only | `tests/e2e/run.sh` |
 | Production-safety: visitor footprint, forged and replayed tokens, byte-identical output, REST 401/403/400, debug header, Site Health | CI only | `tests/e2e/security.sh` |
 | Uninstall leaves no option or transient | CI only | see `.github/workflows/ci.yml` |

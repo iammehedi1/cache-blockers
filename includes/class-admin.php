@@ -99,10 +99,10 @@ final class Admin {
 	 */
 	public static function render(): void {
 		if ( ! current_user_can( Rest::capability() ) ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to run cache checks.', 'cache-blockers' ), 403 );
+			wp_die( esc_html__( 'Sorry, you are not allowed to run cache checks.', 'cache-blockers' ), '', array( 'response' => 403 ) );
 		}
 		// The admin bar link passes the page to check; it is only used to prefill the field.
-		$url = isset( $_GET['url'] ) ? esc_url_raw( wp_unslash( $_GET['url'] ) ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only prefill, validated again by the REST endpoint.
+		$url = isset( $_GET['url'] ) && is_string( $_GET['url'] ) ? esc_url_raw( wp_unslash( $_GET['url'] ) ) : home_url( '/' ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only prefill, validated again by the REST endpoint.
 		?>
 		<div class="wrap cb-wrap">
 			<h1><?php esc_html_e( 'Cache Blockers', 'cache-blockers' ); ?></h1>
@@ -125,6 +125,7 @@ final class Admin {
 			<h2 class="cb-h2"><?php esc_html_e( 'Settings', 'cache-blockers' ); ?></h2>
 			<form method="post" action="options.php" class="cb-settings">
 				<?php settings_fields( self::SLUG ); ?>
+				<input type="hidden" name="cache_blockers_debug_header" value="0">
 				<label class="cb-check">
 					<input type="checkbox" name="cache_blockers_debug_header" value="1" <?php checked( (bool) get_option( 'cache_blockers_debug_header' ) ); ?>>
 					<?php esc_html_e( 'Add a signed X-Cache-Blockers response header to diagnostic requests', 'cache-blockers' ); ?>

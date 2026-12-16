@@ -81,7 +81,8 @@ final class Analyzer {
 		$php = array();
 		if ( $trace ) {
 			foreach ( (array) $trace['final']['headers'] as $line ) {
-				$parts = explode( ':', (string) $line, 2 );
+				$line  = self::redact_header_line( (string) $line );
+				$parts = explode( ':', $line, 2 );
 				if ( 2 === count( $parts ) ) {
 					$php[] = array( trim( $parts[0] ), trim( $parts[1] ) );
 				}
@@ -205,7 +206,12 @@ final class Analyzer {
 					'duration_ms' => $trace['duration_ms'],
 					'stats'       => $trace['stats'],
 					'context'     => $trace['context'],
-					'php_headers' => $trace['final']['headers'],
+					'php_headers' => array_map(
+						static function ( $line ) {
+							return self::redact_header_line( (string) $line );
+						},
+						(array) $trace['final']['headers']
+					),
 				) : array( 'captured' => false ),
 				'findings' => $findings,
 			),
@@ -311,19 +317,27 @@ final class Analyzer {
 			);
 		} elseif ( ! self::has_lifetime( $cc ) ) {
 			// No Cache-Control lifetime: a past Expires makes the response stale on arrival.
-			$source  = '' !== $cc_resp || self::values( $resp, 'expires' ) ? $resp : $php;
-			$expires = self::values( $source, 'expires' );
-			$ts      = $expires ? strtotime( $expires[0] ) : false;
-			if ( false !== $ts && $ts < time() ) {
+			$from_response = '' !== $cc_resp || (bool) self::values( $resp, 'expires' );
+			$source        = $from_response ? $resp : $php;
+			$expires       = self::values( $source, 'expires' );
+			$past          = null;
+			foreach ( $expires as $expire_value ) {
+				$ts = strtotime( $expire_value );
+				if ( false !== $ts && $ts < time() ) {
+					$past = $expire_value;
+					break;
+				}
+			}
+			if ( null !== $past ) {
 				$out[] = array(
 					'id'          => 'expires',
 					'type'        => 'expires',
-					'severity'    => 'blocker',
-					'subject'     => $expires[0],
+					'severity'    => $from_response ? 'blocker' : 'warning',
+					'subject'     => $past,
 					'title'       => 'Expires is in the past',
 					'detail'      => 'No Cache-Control lifetime and an Expires date in the past: caches treat the response as already stale.',
-					'evidence'    => array( 'Expires: ' . $expires[0] ),
-					'seen_in'     => array( $source === $resp ? 'response' : 'php' ),
+					'evidence'    => array( 'Expires: ' . $past ),
+					'seen_in'     => array( $from_response ? 'response' : 'php' ),
 					'attribution' => $this->header_attribution( 'expires', implode( ', ', self::values( $php, 'expires' ) ) ),
 					'kb_id'       => 'expires-past',
 				);
@@ -403,18 +417,32 @@ final class Analyzer {
 		$out    = array();
 		$checks = array(
 			'x-accel-expires'           => '/^\s*0\s*$/',
-			'surrogate-control'         => '/no-store|max-age=0/i',
-			'x-litespeed-cache-control' => '/no-cache/i',
+			'surrogate-control'         => '/(?:^|[,;])\s*no-store(?:\s*(?:=|,|;|$))|(?:^|[,;])\s*max-age\s*=\s*"?0+"?(?:\s*(?:,|;|$))/i',
+			'x-litespeed-cache-control' => '/(?:^|[,;])\s*no-cache(?:\s*(?:=|,|;|$))/i',
 		);
 		foreach ( $checks as $name => $pattern ) {
-			$value = self::values( $resp, $name )[0] ?? null;
-			$where = 'response';
-			if ( null === $value ) {
-				$value = self::values( $php, $name )[0] ?? null;
-				$where = 'php';
+			$resp_values   = self::values( $resp, $name );
+			$php_values    = self::values( $php, $name );
+			$source_values = $resp_values ? $resp_values : $php_values;
+			$where         = $resp_values ? 'response' : 'php';
+			$value         = null;
+			foreach ( $source_values as $candidate ) {
+				if ( preg_match( $pattern, $candidate ) ) {
+					$value = $candidate;
+					break;
+				}
 			}
-			if ( null === $value || ! preg_match( $pattern, $value ) ) {
+			if ( null === $value ) {
 				continue;
+			}
+			$php_value = 'php' === $where ? (string) $value : '';
+			if ( 'response' === $where ) {
+				foreach ( $php_values as $candidate ) {
+					if ( self::normalize_header_value( $candidate ) === self::normalize_header_value( (string) $value ) ) {
+						$php_value = $candidate;
+						break;
+					}
+				}
 			}
 			$out[] = array(
 				'id'          => 'header:' . $name,
@@ -425,7 +453,7 @@ final class Analyzer {
 				'detail'      => 'A cache-specific header tells that cache layer not to store the response.',
 				'evidence'    => array( self::canonical( $name ) . ': ' . $value ),
 				'seen_in'     => array( $where ),
-				'attribution' => $this->header_attribution( $name, implode( ', ', self::values( $php, $name ) ) ),
+				'attribution' => $this->header_attribution( $name, $php_value ),
 				'kb_id'       => 'surrogate-nocache',
 			);
 		}
@@ -786,9 +814,10 @@ final class Analyzer {
 	 * @return array<string, mixed>|null
 	 */
 	private function first_event_with_header( string $prefix ): ?array {
+		$prefix = self::normalize_header_line( $prefix );
 		foreach ( (array) ( $this->trace['events'] ?? array() ) as $event ) {
 			foreach ( $event['changes'] as $change ) {
-				if ( 'header' === $change['kind'] && 0 === strpos( strtolower( $change['line'] ), $prefix ) ) {
+				if ( 'header' === $change['kind'] && 0 === strpos( self::normalize_header_line( (string) $change['line'] ), $prefix ) ) {
 					return $event;
 				}
 			}
@@ -803,15 +832,39 @@ final class Analyzer {
 	 * @return array<string, mixed>|null
 	 */
 	private function last_event_with_header( string $line ): ?array {
+		$line  = self::normalize_header_line( $line );
 		$found = null;
 		foreach ( (array) ( $this->trace['events'] ?? array() ) as $event ) {
 			foreach ( $event['changes'] as $change ) {
-				if ( 'header' === $change['kind'] && strtolower( (string) preg_replace( '/:\s*/', ': ', $change['line'], 1 ) ) === $line ) {
+				if ( 'header' === $change['kind'] && self::normalize_header_line( (string) $change['line'] ) === $line ) {
 					$found = $event;
 				}
 			}
 		}
 		return $found;
+	}
+
+	/**
+	 * Lower-case a header line and normalise the whitespace after its colon.
+	 *
+	 * @param string $line Header line.
+	 * @return string
+	 */
+	private static function normalize_header_line( string $line ): string {
+		return strtolower( (string) preg_replace( '/^([^:]+):\s*/', '$1: ', $line, 1 ) );
+	}
+
+	/**
+	 * Normalise a header value for comparison: case, surrounding whitespace and
+	 * whitespace around directive separators.
+	 *
+	 * @param string $value Header value.
+	 * @return string
+	 */
+	private static function normalize_header_value( string $value ): string {
+		$value = strtolower( trim( $value ) );
+		$value = (string) preg_replace( '/\s+/', ' ', $value );
+		return (string) preg_replace( '/\s*([;,=])\s*/', '$1', $value );
 	}
 
 	/**
@@ -883,14 +936,31 @@ final class Analyzer {
 				$bad[] = $flag;
 			}
 		}
-		if ( isset( $d['s-maxage'] ) ) {
-			if ( 0 === (int) $d['s-maxage'] ) {
+		$s_maxage = isset( $d['s-maxage'] ) ? self::delta_seconds( $d['s-maxage'] ) : null;
+		if ( null !== $s_maxage ) {
+			if ( 0 === $s_maxage ) {
 				$bad[] = 's-maxage=0';
 			}
-		} elseif ( isset( $d['max-age'] ) && 0 === (int) $d['max-age'] ) {
-			$bad[] = 'max-age=0';
+		} else {
+			$max_age = isset( $d['max-age'] ) ? self::delta_seconds( $d['max-age'] ) : null;
+			if ( 0 === $max_age ) {
+				$bad[] = 'max-age=0';
+			}
 		}
 		return $bad;
+	}
+
+	/**
+	 * Parse a non-negative integer directive value.
+	 *
+	 * @param string|null $value Raw directive value.
+	 * @return int|null Seconds, or null when missing or not a non-negative integer.
+	 */
+	private static function delta_seconds( ?string $value ): ?int {
+		if ( null === $value || ! preg_match( '/^\d+$/', $value ) ) {
+			return null;
+		}
+		return (int) $value;
 	}
 
 	/**
@@ -900,19 +970,47 @@ final class Analyzer {
 	 * @return bool
 	 */
 	private static function has_lifetime( string $value ): bool {
-		$d = self::parse_cache_control( $value );
-		return ( isset( $d['s-maxage'] ) && (int) $d['s-maxage'] > 0 ) || ( isset( $d['max-age'] ) && (int) $d['max-age'] > 0 );
+		$d        = self::parse_cache_control( $value );
+		$s_maxage = isset( $d['s-maxage'] ) ? self::delta_seconds( $d['s-maxage'] ) : null;
+		$max_age  = isset( $d['max-age'] ) ? self::delta_seconds( $d['max-age'] ) : null;
+		return ( null !== $s_maxage && $s_maxage > 0 ) || ( null !== $max_age && $max_age > 0 );
 	}
 
 	/**
 	 * Parse Cache-Control into directive => value (null for flags).
 	 *
+	 * Commas inside quoted directive values do not split directives.
+	 *
 	 * @param string $value Header value.
 	 * @return array<string, string|null>
 	 */
 	public static function parse_cache_control( string $value ): array {
-		$out = array();
-		foreach ( explode( ',', $value ) as $part ) {
+		$out     = array();
+		$parts   = array();
+		$current = '';
+		$quoted  = false;
+		$length  = strlen( $value );
+		for ( $i = 0; $i < $length; $i++ ) {
+			$char = $value[ $i ];
+			if ( $quoted && '\\' === $char && $i + 1 < $length ) {
+				$current .= $char . $value[ $i + 1 ];
+				++$i;
+				continue;
+			}
+			if ( '"' === $char ) {
+				$quoted   = ! $quoted;
+				$current .= $char;
+				continue;
+			}
+			if ( ',' === $char && ! $quoted ) {
+				$parts[] = $current;
+				$current = '';
+				continue;
+			}
+			$current .= $char;
+		}
+		$parts[] = $current;
+		foreach ( $parts as $part ) {
 			$part = trim( $part );
 			if ( '' === $part ) {
 				continue;
@@ -943,9 +1041,35 @@ final class Analyzer {
 	 */
 	public static function redact_value( string $name, string $value ): string {
 		if ( 0 === strcasecmp( $name, 'set-cookie' ) ) {
-			return (string) preg_replace( '/^([^=;\s]+=)[^;]*/', '$1<redacted>', $value );
+			$semi = strpos( $value, ';' );
+			$head = false === $semi ? $value : substr( $value, 0, $semi );
+			if ( false !== strpos( $head, '=' ) ) {
+				return (string) preg_replace( '/^(\s*[^=;]*=)[^;]*/', '$1<redacted>', $value );
+			}
+			return (string) preg_replace( '/^(\s*)[\s\S]*/', '$1<redacted>', $value );
 		}
 		return $value;
+	}
+
+	/**
+	 * Hide cookie values in a full header line.
+	 *
+	 * @param string $line Header line.
+	 * @return string
+	 */
+	private static function redact_header_line( string $line ): string {
+		$parts = explode( ':', $line, 2 );
+		if ( 2 !== count( $parts ) ) {
+			return $line;
+		}
+		$name     = trim( $parts[0] );
+		$raw      = trim( $parts[1] );
+		$redacted = self::redact_value( $name, $raw );
+		if ( $redacted === $raw ) {
+			return $line;
+		}
+		$lead = preg_match( '/^\s*/', $parts[1], $match ) ? $match[0] : '';
+		return $parts[0] . ':' . $lead . $redacted;
 	}
 
 	/**

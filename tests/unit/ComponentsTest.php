@@ -66,6 +66,28 @@ final class ComponentsTest extends TestCase {
 	public function test_windows_separators(): void {
 		$c = new Components( 'C:\\www\\', array( 'plugin' => array( 'C:\\www\\wp-content\\plugins' ) ) );
 		$this->assertSame( 'shop-tools', $c->resolve( 'C:\\www\\wp-content\\plugins\\shop-tools\\x.php' )['slug'] );
+		$this->assertSame( 'wp-content/plugins/shop-tools/x.php', $c->relative( 'C:\\www\\wp-content\\plugins\\shop-tools\\x.php' ) );
+	}
+
+	public function test_relative_never_returns_an_absolute_path(): void {
+		$c = $this->resolver();
+		$this->assertSame( 'Thing.php', $c->relative( '/usr/share/php/Vendor/Thing.php' ) );
+		$this->assertSame( 'Thing.php', $c->relative( 'vendor/thing/Thing.php' ) );
+		$this->assertSame( 'wp-config.php', $c->relative( '/srv/wp-config.php' ) );
+		$this->assertSame( 'tools/router.php', $c->relative( '/srv/www/tools/router.php' ) );
+	}
+
+	public function test_content_directory_outside_site_root_is_made_relative(): void {
+		$c = new Components(
+			'/srv/www/',
+			array(
+				'content' => array( '/data/content' ),
+			)
+		);
+		$r = $c->resolve( '/data/content/advanced-cache.php' );
+		$this->assertSame( 'dropin', $r['type'] );
+		$this->assertSame( 'wp-content/advanced-cache.php', $r['file'] );
+		$this->assertSame( 'wp-content/plugins/x.php', $c->relative( '/data/content/plugins/x.php' ) );
 	}
 
 	public function test_symlinked_plugin_directory_resolves_through_realpath(): void {

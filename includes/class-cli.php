@@ -52,7 +52,7 @@ final class CLI {
 	 *
 	 *     wp cache-blockers check
 	 *     wp cache-blockers check /shop/ --format=json
-	 *     wp cache-blockers check https://example.com/sample-page/ --bust
+	 *     wp cache-blockers check /sample-page/ --bust
 	 *
 	 * @param array<int, string>    $args       Positional arguments.
 	 * @param array<string, string> $assoc_args Options.

@@ -22,7 +22,7 @@ An administrator runs a check from Tools > Cache Blockers, from the "Cache check
 
 = Production safety =
 
-* Visitors pay nothing: without the diagnostic header the plugin loads one file, registers four hooks that do not fire for anonymous visitors, reads no option and sends no header.
+* Visitors pay nothing: without the diagnostic header the plugin loads one file, registers two hooks (`admin_bar_init` and `rest_api_init`) that do not fire for anonymous page requests, reads no option and sends no header.
 * A diagnostic request needs an HMAC-signed token that expires in two minutes and is accepted once.
 * Checks require the manage_options capability (filter: `cache_blockers_capability`) and only fetch URLs on the site's own host.
 * Cookie values are redacted from every report. Paths are shown relative to the WordPress root.
@@ -48,9 +48,12 @@ The response came from a cache layer (Cloudflare, nginx, Varnish, LiteSpeed) bef
 
 = Does it change anything on my site? =
 
-No. It does not change options other than its own two (a secret and the debug-header setting) and does not modify the page output. Tracing adds work only to the single request it signs.
+No. It does not change persistent settings other than its own two (a secret and the debug-header setting), and does not modify the page output. Each check briefly adds a single-use pending marker and a trace transient (10 minutes at most) and removes them; uninstall deletes any leftovers. Tracing adds work only to the single request it signs.
 
 == Changelog ==
+
+= Unreleased =
+* Audit fixes: redirect chains past three hops and redirect loops return an error instead of a 3xx report labeled cacheable; the first plugin after Cache Blockers in load order is attributed correctly (including symlinked plugin directories); reports never expose absolute server paths; cookie redaction covers `wp_headers`, malformed and already-redacted headers; repeated `Surrogate-Control`, `X-LiteSpeed-Cache-Control` and `Expires` headers are all inspected; `Cache-Control` parsing honours quoted values and invalid numeric directives; the debug-header settings checkbox can be unchecked; malformed `url` query input is ignored instead of crashing; forbidden Tools requests use HTTP 403.
 
 = 1.0.1 =
 * Security: Single-use tokens are now consumed atomically: two concurrent requests with the same token can no longer both be traced. Found by an independent security review (CommandCode).

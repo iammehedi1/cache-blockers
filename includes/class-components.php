@@ -125,17 +125,16 @@ final class Components {
 					);
 			}
 		}
-		$relative = $this->relative( $file );
-		if ( $relative !== $file ) {
+		$is_under_root = 0 === strpos( $file, $this->abspath );
+		$is_config     = 'wp-config.php' === basename( $file );
+		if ( $is_under_root ) {
 			// wp-settings.php, wp-blog-header.php, index.php and friends; wp-config.php is the site's own config.
-			$is_config = 'wp-config.php' === basename( $file );
 			return array(
 				'type' => $is_config ? 'config' : 'core',
 				'slug' => $is_config ? 'wp-config' : 'wordpress',
-				'file' => $relative,
+				'file' => $this->relative( $file ),
 			);
 		}
-		$is_config = 'wp-config.php' === basename( $file );
 		return array(
 			'type' => $is_config ? 'config' : 'unknown',
 			'slug' => $is_config ? 'wp-config' : '',
@@ -150,21 +149,23 @@ final class Components {
 	 * @return string
 	 */
 	public function relative( string $file ): string {
+		$file = str_replace( '\\', '/', $file );
 		if ( 0 === strpos( $file, $this->abspath ) ) {
 			return substr( $file, strlen( $this->abspath ) );
 		}
+		$base = array(
+			'plugin'    => 'plugins/',
+			'mu-plugin' => 'mu-plugins/',
+			'theme'     => 'themes/',
+			'self'      => 'plugins/cache-blockers/',
+			'content'   => 'wp-content/',
+		);
 		foreach ( $this->roots as $root ) {
-			if ( 0 === strpos( $file, $root[0] ) && in_array( $root[1], array( 'plugin', 'mu-plugin', 'theme', 'self' ), true ) ) {
-				$base = array(
-					'plugin'    => 'plugins/',
-					'mu-plugin' => 'mu-plugins/',
-					'theme'     => 'themes/',
-					'self'      => 'plugins/cache-blockers/',
-				);
+			if ( 0 === strpos( $file, $root[0] ) && isset( $base[ $root[1] ] ) ) {
 				return $base[ $root[1] ] . substr( $file, strlen( $root[0] ) );
 			}
 		}
-		return $file;
+		return basename( $file );
 	}
 
 	/**

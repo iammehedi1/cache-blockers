@@ -82,17 +82,24 @@ final class Checker {
 			Token::release( $issued['rid'] );
 
 			$location = Analyzer::values( $headers, 'location' )[0] ?? '';
-			if ( $status >= 300 && $status < 400 && '' !== $location && $hop < self::MAX_HOPS ) {
-				$next = self::validate_url( \WP_Http::make_absolute_url( $location, $url ) );
-				if ( ! is_wp_error( $next ) && $next !== $url ) {
-					$hops[] = array(
-						'url'    => $url,
-						'status' => $status,
-						'to'     => $next,
-					);
-					$url    = $next;
-					continue;
+			if ( $status >= 300 && $status < 400 && '' !== $location ) {
+				if ( $hop >= self::MAX_HOPS ) {
+					return new \WP_Error( 'cache_blockers_redirects', __( 'Too many redirects.', 'cache-blockers' ), array( 'status' => 400 ) );
 				}
+				$next = self::validate_url( \WP_Http::make_absolute_url( $location, $url ) );
+				if ( is_wp_error( $next ) ) {
+					return $next;
+				}
+				if ( $next === $url ) {
+					return new \WP_Error( 'cache_blockers_redirects', __( 'Too many redirects.', 'cache-blockers' ), array( 'status' => 400 ) );
+				}
+				$hops[] = array(
+					'url'    => $url,
+					'status' => $status,
+					'to'     => $next,
+				);
+				$url    = $next;
+				continue;
 			}
 
 			return self::analyze(
@@ -107,7 +114,7 @@ final class Checker {
 				$args
 			);
 		}
-		return new \WP_Error( 'cache_blockers_redirects', __( 'Too many redirects.', 'cache-blockers' ) );
+		return new \WP_Error( 'cache_blockers_redirects', __( 'Too many redirects.', 'cache-blockers' ), array( 'status' => 400 ) );
 	}
 
 	/**

@@ -574,4 +574,200 @@ final class AnalyzerTest extends TestCase {
 		$this->assertSame( 'donotcachepage', $a->match_kb( 'constant', 'DONOTCACHEPAGE' ) );
 		$this->assertSame( '', $a->match_kb( 'constant', 'DONOTMINIFY' ) );
 	}
+
+	public function test_php_headers_in_the_report_are_redacted(): void {
+		$t = ( new T() )->event(
+			array(
+				array(
+					'kind' => 'header',
+					'line' => 'Set-Cookie: sid=secret-value; Path=/',
+				),
+			),
+			'callback',
+			array( T::candidate( 'F::s()', 'plugin', 'forms-pro' ) )
+		);
+		$report = $this->run_trace( $t, array( array( 'Set-Cookie', 'sid=secret-value; Path=/' ) ) );
+		$this->assertStringNotContainsString( 'secret-value', (string) json_encode( $report ) );
+		$this->assertContains( 'Set-Cookie: sid=<redacted>; Path=/', $report['trace']['php_headers'] );
+	}
+
+	public function test_cookie_attribution_without_space_after_colon(): void {
+		$t = ( new T() )->event(
+			array(
+				array(
+					'kind' => 'header',
+					'line' => 'Set-Cookie:PHPSESSID=<redacted>; path=/',
+				),
+			),
+			'callback',
+			array( T::candidate( 'F::session()', 'plugin', 'forms-pro' ) )
+		);
+		$f = $this->finding( $this->run_trace( $t, array( array( 'Set-Cookie', 'PHPSESSID=<redacted>; path=/' ) ) ), 'cookie:PHPSESSID' );
+		$this->assertSame( 'inferred', $f['attribution']['confidence'] );
+		$this->assertSame( 'forms-pro', $f['attribution']['component']['slug'] );
+		$this->assertNotSame( 'server', $f['attribution']['basis'] );
+	}
+
+	public function test_surrogate_control_scans_every_repeated_header(): void {
+		$report = $this->analyzer()->analyze(
+			'https://example.test/',
+			array(
+				'status'  => 200,
+				'headers' => array(
+					array( 'Surrogate-Control', 'max-age=60' ),
+					array( 'Surrogate-Control', 'no-store' ),
+				),
+			),
+			( new T() )->build()
+		);
+		$this->assertSame( 'blocker', $this->finding( $report, 'header:surrogate-control' )['severity'] );
+
+		$report = $this->analyzer()->analyze(
+			'https://example.test/',
+			array(
+				'status'  => 200,
+				'headers' => array(
+					array( 'X-LiteSpeed-Cache-Control', 'public, max-age=300' ),
+					array( 'X-LiteSpeed-Cache-Control', 'no-cache' ),
+				),
+			),
+			( new T() )->build()
+		);
+		$this->assertSame( 'blocker', $this->finding( $report, 'header:x-litespeed-cache-control' )['severity'] );
+	}
+
+	public function test_surrogate_control_max_age_with_leading_digit_is_not_zero(): void {
+		$report = $this->analyzer()->analyze(
+			'https://example.test/',
+			array(
+				'status'  => 200,
+				'headers' => array( array( 'Surrogate-Control', 'max-age=05' ) ),
+			),
+			( new T() )->build()
+		);
+		$this->assertSame( 'cacheable', $report['verdict'] );
+		$this->assertSame( array(), $report['findings'] );
+	}
+
+	public function test_surrogate_control_max_age_zero_and_quoted_zero_still_block(): void {
+		foreach ( array( 'max-age=0', 'max-age="0"', 'public, max-age=00', 'max-age=60, no-store' ) as $value ) {
+			$report = $this->analyzer()->analyze(
+				'https://example.test/',
+				array(
+					'status'  => 200,
+					'headers' => array( array( 'Surrogate-Control', $value ) ),
+				),
+				( new T() )->build()
+			);
+			$this->assertSame( 'blocker', $this->finding( $report, 'header:surrogate-control' )['severity'], $value );
+		}
+	}
+
+	public function test_surrogate_control_semicolon_separated_values(): void {
+		foreach ( array( 'no-store; max-age=60', 'max-age=60; max-age=0', 'max-age=60; no-store' ) as $value ) {
+			$report = $this->analyzer()->analyze(
+				'https://example.test/',
+				array(
+					'status'  => 200,
+					'headers' => array( array( 'Surrogate-Control', $value ) ),
+				),
+				( new T() )->build()
+			);
+			$this->assertSame( 'blocker', $this->finding( $report, 'header:surrogate-control' )['severity'], $value );
+		}
+		$report = $this->analyzer()->analyze(
+			'https://example.test/',
+			array(
+				'status'  => 200,
+				'headers' => array( array( 'X-LiteSpeed-Cache-Control', 'public; no-cache' ) ),
+			),
+			( new T() )->build()
+		);
+		$this->assertSame( 'blocker', $this->finding( $report, 'header:x-litespeed-cache-control' )['severity'] );
+	}
+
+	public function test_expires_php_only_is_a_warning(): void {
+		$t = ( new T() )->event(
+			array(
+				array(
+					'kind' => 'header',
+					'line' => 'Expires: Thu, 19 Nov 1981 08:52:00 GMT',
+				),
+			),
+			'callback',
+			array( T::candidate( 'F::past()', 'plugin', 'forms-pro' ) )
+		);
+		$f = $this->finding( $this->run_trace( $t, array() ), 'expires' );
+		$this->assertSame( 'warning', $f['severity'] );
+		$this->assertSame( array( 'php' ), $f['seen_in'] );
+	}
+
+	public function test_expires_scans_every_repeated_header(): void {
+		$report = $this->analyzer()->analyze(
+			'https://example.test/',
+			array(
+				'status'  => 200,
+				'headers' => array(
+					array( 'Expires', 'Thu, 01 Jan 2099 00:00:00 GMT' ),
+					array( 'Expires', 'Thu, 19 Nov 1981 08:52:00 GMT' ),
+				),
+			),
+			null
+		);
+		$f = $this->finding( $report, 'expires' );
+		$this->assertSame( 'blocker', $f['severity'] );
+		$this->assertSame( 'Thu, 19 Nov 1981 08:52:00 GMT', $f['subject'] );
+	}
+
+	public function test_redaction_handles_empty_names_whitespace_and_missing_equals(): void {
+		$this->assertSame( ' a=<redacted>; Path=/', Analyzer::redact_value( 'Set-Cookie', ' a=secret; Path=/' ) );
+		$this->assertSame( ' a b=<redacted>; Path=/', Analyzer::redact_value( 'Set-Cookie', ' a b=secret; Path=/' ) );
+		$this->assertSame( '=<redacted>; Path=/', Analyzer::redact_value( 'Set-Cookie', '=secret; Path=/' ) );
+		$this->assertSame( '<redacted>', Analyzer::redact_value( 'Set-Cookie', 'garbage-secret' ) );
+		$this->assertSame( '<redacted>', Analyzer::redact_value( 'Set-Cookie', 'garbage; secret=x' ) );
+		$this->assertSame( '  <redacted>', Analyzer::redact_value( 'Set-Cookie', '  garbage; secret=x' ) );
+		$this->assertSame( 'Set-Cookie:   a=<redacted>; Path=/', \CacheBlockers\Tracer::redact( 'Set-Cookie:   a=secret; Path=/' ) );
+		$this->assertSame( 'Set-Cookie: a b=<redacted>; Path=/', \CacheBlockers\Tracer::redact( 'Set-Cookie: a b=secret; Path=/' ) );
+		$this->assertSame( 'Set-Cookie: =<redacted>; Path=/', \CacheBlockers\Tracer::redact( 'Set-Cookie: =secret; Path=/' ) );
+		$this->assertSame( 'Set-Cookie: <redacted>', \CacheBlockers\Tracer::redact( 'Set-Cookie: garbage-secret' ) );
+		$this->assertSame( 'Set-Cookie: <redacted>', \CacheBlockers\Tracer::redact( 'Set-Cookie: garbage; secret=x' ) );
+		$this->assertSame( 'a=<redacted>; Path=/', Analyzer::redact_value( 'Set-Cookie', 'a=<redacted>; Path=/' ) );
+		$this->assertSame( 'Set-Cookie: a=<redacted>; Path=/', \CacheBlockers\Tracer::redact( 'Set-Cookie: a=<redacted>; Path=/' ) );
+	}
+
+	public function test_quoted_commas_in_cache_control_do_not_split_directives(): void {
+		$this->assertSame( array(), Analyzer::blocking_directives( 'public, max-age=300, ext="a, max-age=0"' ) );
+		$this->assertSame( array( 'no-cache' ), Analyzer::blocking_directives( 'no-cache="Set-Cookie, X-Foo"' ) );
+		$this->assertSame(
+			array(
+				'public'  => null,
+				'ext'     => 'a, b',
+				'max-age' => '300',
+			),
+			Analyzer::parse_cache_control( 'public, ext="a, b", max-age=300' )
+		);
+		$this->assertSame( array(), Analyzer::blocking_directives( 'public, max-age=abc' ) );
+		$this->assertSame( array(), Analyzer::blocking_directives( 'public, s-maxage=abc' ) );
+		$this->assertSame( array( 'max-age=0' ), Analyzer::blocking_directives( 'public, s-maxage=abc, max-age=0' ) );
+	}
+
+	public function test_surrogate_attribution_tolerates_whitespace_normalisation(): void {
+		$t = ( new T() )->event(
+			array(
+				array(
+					'kind' => 'header',
+					'line' => 'X-LiteSpeed-Cache-Control: public;  no-cache',
+				),
+			),
+			'callback',
+			array( T::candidate( 'Forms_Pro::ls()', 'plugin', 'forms-pro' ) )
+		);
+		$f = $this->finding(
+			$this->run_trace( $t, array( array( 'X-LiteSpeed-Cache-Control', ' public ; no-cache' ) ) ),
+			'header:x-litespeed-cache-control'
+		);
+		$this->assertSame( 'inferred', $f['attribution']['confidence'] );
+		$this->assertSame( 'forms-pro', $f['attribution']['component']['slug'] );
+		$this->assertSame( 'callback', $f['attribution']['basis'] );
+	}
 }

@@ -247,10 +247,10 @@ final class Tracer {
 			$plugins = array_merge( wp_get_active_network_plugins(), $plugins );
 		}
 		$plugins = array_values( $plugins );
-		$self    = wp_normalize_path( CACHE_BLOCKERS_FILE );
+		$self    = self::canonical_path( CACHE_BLOCKERS_FILE );
 		$pos     = false;
 		foreach ( $plugins as $i => $file ) {
-			if ( wp_normalize_path( $file ) === $self ) {
+			if ( self::canonical_path( (string) $file ) === $self ) {
 				$pos = $i;
 			}
 		}
@@ -347,13 +347,27 @@ final class Tracer {
 	 * @return string|null
 	 */
 	private function next_plugin( string $file ): ?string {
-		$file = wp_normalize_path( $file );
+		$file = self::canonical_path( $file );
+		if ( self::canonical_path( CACHE_BLOCKERS_FILE ) === $file ) {
+			return $this->load_queue[0] ?? null;
+		}
 		foreach ( $this->load_queue as $i => $queued ) {
-			if ( wp_normalize_path( $queued ) === $file ) {
+			if ( self::canonical_path( (string) $queued ) === $file ) {
 				return $this->load_queue[ $i + 1 ] ?? null;
 			}
 		}
 		return null;
+	}
+
+	/**
+	 * Normalise a path and resolve symlinks when the path exists.
+	 *
+	 * @param string $path File path.
+	 * @return string
+	 */
+	private static function canonical_path( string $path ): string {
+		$real = realpath( $path );
+		return wp_normalize_path( false !== $real ? $real : $path );
 	}
 
 	/**
@@ -456,7 +470,7 @@ final class Tracer {
 			$changed = array();
 			foreach ( $value as $name => $header_value ) {
 				if ( ! isset( $this->wp_headers_last[ $name ] ) || $this->wp_headers_last[ $name ] !== $header_value ) {
-					$changed[ (string) $name ] = is_scalar( $header_value ) ? (string) $header_value : '';
+					$changed[ (string) $name ] = is_scalar( $header_value ) ? self::redact_header_value( (string) $name, (string) $header_value ) : '';
 				}
 			}
 			$this->wp_headers_changes[] = array(
@@ -490,9 +504,10 @@ final class Tracer {
 			return;
 		}
 
-		$added   = array_values( array_diff( $headers, $this->last['headers'] ) );
-		$removed = array_values( array_diff( $this->last['headers'], $headers ) );
-		$changes = array();
+		$added_removed = self::header_diff( $this->last['headers'], $headers );
+		$added         = $added_removed[0];
+		$removed       = $added_removed[1];
+		$changes       = array();
 		foreach ( $added as $line ) {
 			$changes[] = array(
 				'kind' => 'header',
@@ -523,6 +538,16 @@ final class Tracer {
 				'status' => $status,
 			);
 		}
+		if ( ! $changes ) {
+			$this->last = array(
+				'sig'     => $sig,
+				'headers' => $headers,
+				'session' => $session,
+				'consts'  => $consts,
+				'status'  => $status,
+			);
+			return;
+		}
 
 		$this->events[] = array(
 			'seq'     => $this->seq,
@@ -536,6 +561,37 @@ final class Tracer {
 			'consts'  => $consts,
 			'status'  => $status,
 		);
+	}
+
+	/**
+	 * Added and removed header lines, counting duplicate lines individually.
+	 *
+	 * @param string[] $before Previous header lines.
+	 * @param string[] $after  Current header lines.
+	 * @return array{0: string[], 1: string[]}
+	 */
+	private static function header_diff( array $before, array $after ): array {
+		$added     = array();
+		$remaining = array_count_values( $before );
+		foreach ( $after as $line ) {
+			$line = (string) $line;
+			if ( ! empty( $remaining[ $line ] ) ) {
+				--$remaining[ $line ];
+			} else {
+				$added[] = $line;
+			}
+		}
+		$removed   = array();
+		$remaining = array_count_values( $after );
+		foreach ( $before as $line ) {
+			$line = (string) $line;
+			if ( ! empty( $remaining[ $line ] ) ) {
+				--$remaining[ $line ];
+			} else {
+				$removed[] = $line;
+			}
+		}
+		return array( $added, $removed );
 	}
 
 	/**
@@ -717,9 +773,47 @@ final class Tracer {
 	 */
 	public static function redact( string $line ): string {
 		if ( 0 === stripos( $line, 'set-cookie:' ) ) {
-			return (string) preg_replace( '/^(set-cookie:\s*[^=;\s]+=)[^;]*/i', '$1<redacted>', $line );
+			$colon = strpos( $line, ':' );
+			$rest  = false === $colon ? '' : substr( $line, $colon + 1 );
+			$semi  = strpos( $rest, ';' );
+			$head  = false === $semi ? $rest : substr( $rest, 0, $semi );
+			if ( false !== strpos( $head, '=' ) ) {
+				return (string) preg_replace( '/^(set-cookie:\s*[^=;]*=)[^;]*/i', '$1<redacted>', $line );
+			}
+			return (string) preg_replace( '/^(set-cookie:\s*)[\s\S]*/i', '$1<redacted>', $line );
 		}
 		return $line;
+	}
+
+	/**
+	 * Hide a Set-Cookie header value when it is handled as a name/value pair.
+	 *
+	 * @param string $name  Header name.
+	 * @param string $value Header value.
+	 * @return string
+	 */
+	private static function redact_header_value( string $name, string $value ): string {
+		if ( 0 !== strcasecmp( $name, 'set-cookie' ) ) {
+			return $value;
+		}
+		$line  = self::redact( $name . ': ' . $value );
+		$colon = strpos( $line, ':' );
+		return false === $colon ? $value : trim( substr( $line, $colon + 1 ) );
+	}
+
+	/**
+	 * Cookie name from a Set-Cookie header line.
+	 *
+	 * @param string $line Header line.
+	 * @return string
+	 */
+	private static function cookie_name_from_header( string $line ): string {
+		$colon = strpos( $line, ':' );
+		$rest  = trim( false === $colon ? $line : substr( $line, $colon + 1 ) );
+		$semi  = strpos( $rest, ';' );
+		$head  = false === $semi ? $rest : substr( $rest, 0, $semi );
+		$equal = strpos( $head, '=' );
+		return false === $equal ? '' : trim( substr( $head, 0, $equal ) );
 	}
 
 	/**
@@ -729,7 +823,10 @@ final class Tracer {
 		$parts = array();
 		foreach ( headers_list() as $line ) {
 			if ( 0 === stripos( $line, 'set-cookie:' ) ) {
-				$parts[] = 'cookie:' . strtok( trim( substr( $line, 11 ) ), '=' );
+				$name = self::cookie_name_from_header( $line );
+				if ( '' !== $name ) {
+					$parts[] = 'cookie:' . $name;
+				}
 			} elseif ( 0 === stripos( $line, 'cache-control:' ) && preg_match( '/no-store|no-cache|private|max-age=0/i', $line, $m ) ) {
 				$parts[] = 'cache-control:' . strtolower( $m[0] );
 			}

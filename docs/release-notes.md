@@ -1,5 +1,19 @@
 # Release notes
 
+## Unreleased
+
+Audit and hardening pass.
+
+- Fixed redirect handling: chains past three hops, self-redirects and redirects to another host return errors (HTTP 400 for REST) instead of reporting the last 3xx as cacheable.
+- Fixed plugin-load attribution for the first plugin after Cache Blockers and for symlinked plugin paths.
+- Stops absolute server paths leaking into report backtrace frames; maps custom content directories and normalises Windows paths.
+- Hardened cookie redaction: PHP headers and stored `wp_headers` changes are redacted, redaction is idempotent, malformed `Set-Cookie` values are handled, and the debug header only names a cookie segment before the first `;` that has an `=`.
+- Improved parsers: quoted commas in `Cache-Control`, numeric directive validation, repeated surrogate/Expires headers, semicolon-separated surrogate values with whitespace-normalised PHP/response comparison, and `Surrogate-Control: max-age=0` boundaries.
+- Fixed the Admin settings checkbox (hidden `0`), malformed `url` prefill input, and the HTTP status used when `wp_die()` rejects an unauthorised Tools page request.
+- Corrected README/readme.txt claims (two visitor hooks that do not fire for anonymous page requests, transient/pending storage) and the CLI example URL.
+
+**Checks (local):** PHPUnit, PHPCS, PHPStan level 8 and `node --check` on the panel and demo scripts all pass. Run the commands from the README Tests table; CI runs the WordPress attribution scenarios and production-safety scripts.
+
 ## 1.0.1 (2026-12-16)
 
 **Security fix (medium).** `Token::consume()` checked the pending marker and deleted it in two steps, so two concurrent requests carrying the same token could both be traced. The marker is now a non-autoloaded option removed with a single `DELETE`; only the request whose delete affected the row is accepted. Expired markers are purged when a new token is issued, and the signed expiry still bounds validity. Thanks to the independent security review by CommandCode that found and confirmed this.
