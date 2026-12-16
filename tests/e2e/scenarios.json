@@ -1,0 +1,227 @@
+{
+  "pages": [
+    { "slug": "clean", "title": "Clean page", "content": "<!-- wp:paragraph --><p>Nothing on this page sets a cookie or a header.</p><!-- /wp:paragraph -->" },
+    { "slug": "contact", "title": "Contact", "content": "<!-- wp:shortcode -->[cb_fixture_form]<!-- /wp:shortcode -->" },
+    { "slug": "nocache", "title": "Account", "content": "<!-- wp:paragraph --><p>A plugin calls nocache_headers() here.</p><!-- /wp:paragraph -->" },
+    { "slug": "raw-header", "title": "Members", "content": "<!-- wp:paragraph --><p>A plugin sends a raw Cache-Control header here.</p><!-- /wp:paragraph -->" },
+    { "slug": "cookie-init", "title": "Landing", "content": "<!-- wp:paragraph --><p>A plugin sets a visitor cookie on init.</p><!-- /wp:paragraph -->" },
+    { "slug": "load-cookie", "title": "Campaign", "content": "<!-- wp:paragraph --><p>A plugin sets a cookie while its main file loads.</p><!-- /wp:paragraph -->" },
+    { "slug": "donotcache", "title": "Quote", "content": "<!-- wp:paragraph --><p>A plugin defines DONOTCACHEPAGE here.</p><!-- /wp:paragraph -->" },
+    { "slug": "vary", "title": "Mobile", "content": "<!-- wp:paragraph --><p>A plugin adds Vary: User-Agent through wp_headers.</p><!-- /wp:paragraph -->" },
+    { "slug": "woo-session", "title": "Shop", "content": "<!-- wp:paragraph --><p>A plugin starts a WooCommerce-style cart session for every visitor.</p><!-- /wp:paragraph -->" },
+    { "slug": "recent", "title": "Product", "content": "<!-- wp:cb-fixture/recent /-->" },
+    { "slug": "litespeed", "title": "Members area", "content": "<!-- wp:paragraph --><p>A plugin calls the LiteSpeed no-cache API.</p><!-- /wp:paragraph -->" },
+    { "slug": "mu-nocache", "title": "Status", "content": "<!-- wp:paragraph --><p>A must-use plugin calls nocache_headers().</p><!-- /wp:paragraph -->" },
+    { "slug": "mu-early", "title": "Early", "content": "<!-- wp:paragraph --><p>A must-use plugin sends X-Accel-Expires: 0 while it loads.</p><!-- /wp:paragraph -->" },
+    { "slug": "theme-cookie", "title": "Preferences", "content": "<!-- wp:paragraph --><p>The theme's functions.php sets a cookie.</p><!-- /wp:paragraph -->" },
+    { "slug": "theme-vary", "title": "Theme template", "content": "<!-- wp:paragraph --><p>The theme's PHP page template sends Vary: Cookie.</p><!-- /wp:paragraph -->" }
+  ],
+  "scenarios": [
+    {
+      "id": "clean",
+      "path": "/clean/",
+      "title": "Clean page",
+      "story": "Baseline: no fixture acts on this page.",
+      "expect": { "verdict": "cacheable", "exit": 0, "findings": {} }
+    },
+    {
+      "id": "session-shortcode",
+      "path": "/contact/",
+      "title": "Form shortcode starts a PHP session",
+      "story": "A form shortcode calls session_start() while the block theme renders the page.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:PHPSESSID": { "severity": "blocker", "confidence": "inferred", "basis": "shortcode", "component": "plugin:cb-fixture-session-form", "kb": "php-session" },
+          "cache-control": { "severity": "blocker", "confidence": "inferred", "basis": "shortcode", "component": "plugin:cb-fixture-session-form" },
+          "session": { "severity": "blocker", "confidence": "inferred", "basis": "shortcode", "component": "plugin:cb-fixture-session-form" }
+        }
+      }
+    },
+    {
+      "id": "nocache-headers",
+      "path": "/nocache/",
+      "title": "Plugin calls nocache_headers()",
+      "story": "A template_redirect callback asks WordPress for no-cache headers.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cache-control": { "severity": "blocker", "confidence": "exact", "basis": "backtrace", "component": "plugin:cb-fixture-nocache", "kb": "cache-control-nocache" }
+        }
+      }
+    },
+    {
+      "id": "raw-cache-control",
+      "path": "/raw-header/",
+      "title": "Raw header() on send_headers",
+      "story": "A send_headers callback sends Cache-Control: private, no-store with header(), bypassing WordPress APIs.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cache-control": { "severity": "blocker", "confidence": "inferred", "basis": "callback", "component": "plugin:cb-fixture-raw-header", "hook": "send_headers" }
+        }
+      }
+    },
+    {
+      "id": "cookie-on-init",
+      "path": "/cookie-init/",
+      "title": "setcookie() on init next to other callbacks",
+      "story": "One of many init callbacks sets a visitor cookie; the noise plugin also runs on init.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:cb_fixture_visitor": { "severity": "blocker", "confidence": "inferred", "basis": "callback", "component": "plugin:cb-fixture-cookie-init", "hook": "init", "kb": "unknown-cookie" }
+        }
+      }
+    },
+    {
+      "id": "cookie-at-load",
+      "path": "/load-cookie/",
+      "title": "Cookie set while a plugin file loads",
+      "story": "The main plugin file calls setcookie() at include time, before any hook.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:cb_fixture_ref": { "severity": "blocker", "confidence": "inferred", "basis": "load", "component": "plugin:cb-fixture-load-cookie" }
+        }
+      }
+    },
+    {
+      "id": "donotcachepage",
+      "path": "/donotcache/",
+      "title": "DONOTCACHEPAGE defined on wp",
+      "story": "A wp callback defines DONOTCACHEPAGE; HTTP headers stay clean.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "constant:DONOTCACHEPAGE": { "severity": "blocker", "confidence": "inferred", "basis": "callback", "component": "plugin:cb-fixture-donotcache", "hook": "wp", "kb": "donotcachepage" }
+        }
+      }
+    },
+    {
+      "id": "vary-user-agent",
+      "path": "/vary/",
+      "title": "Vary: User-Agent through wp_headers",
+      "story": "A wp_headers filter adds Vary: User-Agent; another wp_headers callback (noise) adds an unrelated header.",
+      "expect": {
+        "verdict": "warnings",
+        "exit": 0,
+        "findings": {
+          "vary": { "severity": "warning", "confidence": "inferred", "basis": "wp_headers", "component": "plugin:cb-fixture-vary", "kb": "vary-fragmenting" }
+        }
+      }
+    },
+    {
+      "id": "woo-session",
+      "path": "/woo-session/",
+      "title": "WooCommerce-style cart session for every visitor",
+      "story": "Simulates a plugin that starts a cart session on wp_loaded for all visitors. WooCommerce is not installed.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:wp_woocommerce_session_4cf9d4f0069fc18fb3fcc0a50dceb852": { "severity": "blocker", "confidence": "inferred", "basis": "callback", "component": "plugin:cb-fixture-woo-session", "hook": "wp_loaded", "kb": "woocommerce-session" },
+          "cookie:woocommerce_items_in_cart": { "severity": "blocker", "confidence": "inferred", "basis": "callback", "component": "plugin:cb-fixture-woo-session", "hook": "wp_loaded", "kb": "woocommerce-session" }
+        }
+      }
+    },
+    {
+      "id": "dynamic-block",
+      "path": "/recent/",
+      "title": "Dynamic block sets a cookie while rendering",
+      "story": "A block render_callback calls setcookie(); block themes render before output, so the cookie is sent.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:cb_fixture_recent": { "severity": "blocker", "confidence": "inferred", "basis": "block", "component": "plugin:cb-fixture-block" }
+        }
+      }
+    },
+    {
+      "id": "litespeed-api",
+      "path": "/litespeed/",
+      "title": "LiteSpeed no-cache API called",
+      "story": "A plugin calls do_action( 'litespeed_control_set_nocache' ). LiteSpeed Cache is not installed; the call is still traced.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "litespeed-nocache:0": { "severity": "blocker", "confidence": "exact", "basis": "backtrace", "component": "plugin:cb-fixture-litespeed", "kb": "litespeed-nocache-api" }
+        }
+      }
+    },
+    {
+      "id": "mu-plugin-nocache",
+      "path": "/mu-nocache/",
+      "title": "Must-use plugin calls nocache_headers()",
+      "story": "A host mu-plugin asks for no-cache headers on template_redirect.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cache-control": { "severity": "blocker", "confidence": "exact", "basis": "backtrace", "component": "mu-plugin:cb-fixture-mu" }
+        }
+      }
+    },
+    {
+      "id": "mu-plugin-early",
+      "path": "/mu-early/",
+      "title": "Header sent before tracing starts",
+      "story": "A must-use plugin sends X-Accel-Expires: 0 while it loads, before this plugin exists. The report says so and lists candidates instead of guessing.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "header:x-accel-expires": { "severity": "blocker", "confidence": "inferred", "basis": "pre-trace", "candidate": "mu-plugin:cb-fixture-mu" }
+        }
+      }
+    },
+    {
+      "id": "theme-functions",
+      "path": "/theme-cookie/",
+      "title": "Theme functions.php sets a cookie",
+      "story": "The active theme's functions.php calls setcookie() at include time.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cookie:cb_fixture_theme_pref": { "severity": "blocker", "confidence": "inferred", "basis": "theme-setup", "component": "theme:cb-fixture-theme" }
+        }
+      }
+    },
+    {
+      "id": "theme-template",
+      "path": "/theme-vary/",
+      "title": "Theme template sends Vary: Cookie",
+      "story": "A PHP page template calls header( 'Vary: Cookie' ) before output.",
+      "expect": {
+        "verdict": "warnings",
+        "exit": 0,
+        "findings": {
+          "vary": { "severity": "warning", "confidence": "inferred", "basis": "template", "component": "theme:cb-fixture-theme" }
+        }
+      }
+    },
+    {
+      "id": "not-found",
+      "path": "/cb-missing-page/",
+      "title": "404: WordPress core sends no-cache",
+      "story": "No fixture is involved. WordPress itself asks for no-cache headers on 404 responses.",
+      "expect": {
+        "verdict": "blocked",
+        "exit": 2,
+        "findings": {
+          "cache-control": { "severity": "blocker", "confidence": "exact", "basis": "backtrace", "component": "core:wordpress" },
+          "status": { "severity": "warning" }
+        }
+      }
+    }
+  ]
+}

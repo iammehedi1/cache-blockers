@@ -1,0 +1,10 @@
+/vendor/
+/node_modules/
+/.tmp/
+/.venv/
+/build/
+/_site/
+.DS_Store
+.phpunit.result.cache
+/.impeccable/review/
+/.impeccable/mocks/

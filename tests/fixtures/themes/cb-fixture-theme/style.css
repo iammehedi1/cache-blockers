@@ -1,0 +1,7 @@
+/*
+Theme Name: CB Fixture Theme
+Description: Test fixture. A minimal block theme. functions.php sets a cookie on /theme-cookie/ and the PHP page template page-theme-vary.php sends Vary: Cookie.
+Version: 1.0.0
+Requires at least: 6.2
+License: GPL-2.0-or-later
+*/

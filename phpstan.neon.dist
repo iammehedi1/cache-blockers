@@ -1,0 +1,22 @@
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+parameters:
+    level: 8
+    phpVersion: 70400
+    paths:
+        - cache-blockers.php
+        - uninstall.php
+        - includes
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
+    scanFiles:
+        - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+    dynamicConstantNames:
+        - WP_CLI
+    ignoreErrors:
+        # The tracer adds sentinel callbacks under its own string keys ("cache_blockers_sentinel:<key>").
+        # They are valid WP_Hook keys; the stub's key type only models keys made by _wp_filter_build_unique_id().
+        -
+            identifier: assign.propertyType
+            path: includes/class-tracer.php
+            count: 1

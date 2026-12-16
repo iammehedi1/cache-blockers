@@ -1,0 +1,352 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "woocommerce-session",
+      "kind": "cookie",
+      "match": ["prefix:wp_woocommerce_session_", "exact:woocommerce_items_in_cart", "exact:woocommerce_cart_hash"],
+      "owner": "WooCommerce",
+      "title": "WooCommerce cart session cookie",
+      "why": "WooCommerce sets these cookies once a visitor has a cart session. A cache must not store a response that sets them, and a cache that bypasses on them stops caching for that visitor.",
+      "fix": "If they appear on a first anonymous visit, something initialised the cart session for everyone: a plugin that adds to cart, calls WC()->session->set_customer_session_cookie(true), or renders cart fragments server-side. Start the session only on cart, checkout and add-to-cart actions.",
+      "cdn": {
+        "cloudflare": "Cache Rule: bypass cache when http.cookie contains \"wp_woocommerce_session_\" or \"woocommerce_items_in_cart\"; leave other HTML eligible.",
+        "nginx": "map $http_cookie $skip_cache { default 0; ~*wp_woocommerce_session_|woocommerce_items_in_cart 1; } and use it in fastcgi_cache_bypass and fastcgi_no_cache.",
+        "litespeed": "LiteSpeed Cache for WordPress varies on WooCommerce cart state by itself; check the X-LiteSpeed-Cache response header and its debug log.",
+        "varnish": "Pass requests whose Cookie header carries these names; strip other cookies before lookup."
+      },
+      "refs": ["https://woocommerce.com/document/woocommerce-cookies/"]
+    },
+    {
+      "id": "woocommerce-recently-viewed",
+      "kind": "cookie",
+      "match": ["exact:woocommerce_recently_viewed"],
+      "owner": "WooCommerce",
+      "title": "WooCommerce recently viewed products cookie",
+      "why": "Set on product pages when a recently viewed products widget or block is in use. Every product view then sends Set-Cookie, so product pages are not stored.",
+      "fix": "Remove the recently viewed widget or block, or replace it with a client-side implementation that stores the list in localStorage.",
+      "cdn": {
+        "cloudflare": "Responses with Set-Cookie are not cached under Cloudflare's default cache behavior; removing the server-side cookie is the fix.",
+        "nginx": "fastcgi_cache does not store responses that carry Set-Cookie; do not add Set-Cookie to fastcgi_ignore_headers without fastcgi_hide_header Set-Cookie.",
+        "litespeed": "Check X-LiteSpeed-Cache on product pages after removing the widget.",
+        "varnish": "The built-in VCL does not cache responses with Set-Cookie."
+      },
+      "refs": []
+    },
+    {
+      "id": "php-session",
+      "kind": "cookie",
+      "match": ["exact:PHPSESSID"],
+      "owner": "PHP sessions (session_start)",
+      "title": "PHP session cookie",
+      "why": "A plugin or theme called session_start() on a public page. PHP then sends Set-Cookie: PHPSESSID and, with the default session.cache_limiter=nocache, Cache-Control: no-store, no-cache, must-revalidate. Sessions also lock: concurrent requests from one visitor wait for each other.",
+      "fix": "Find the session_start() caller (see attribution) and start the session only on the request that needs it, such as a form submission. WordPress itself does not use PHP sessions.",
+      "cdn": {
+        "cloudflare": "Responses with Set-Cookie or Cache-Control no-store are not cached under Cloudflare's default cache behavior.",
+        "nginx": "fastcgi_cache skips responses with Set-Cookie and Cache-Control no-store unless told to ignore them; fix the plugin instead of ignoring the headers.",
+        "litespeed": "LiteSpeed does not cache responses that start a session cookie; check X-LiteSpeed-Cache.",
+        "varnish": "The built-in VCL does not cache responses with Set-Cookie."
+      },
+      "refs": ["https://www.php.net/manual/en/function.session-cache-limiter.php"]
+    },
+    {
+      "id": "wp-login-cookies",
+      "kind": "cookie",
+      "match": ["prefix:wordpress_logged_in_", "prefix:wordpress_sec_", "exact:wordpress_test_cookie"],
+      "owner": "WordPress core",
+      "title": "WordPress login cookie",
+      "why": "Login cookies mark an authenticated session. Caches should bypass when the request carries them, and a public page should never set them.",
+      "fix": "If a public page sets a login cookie, a plugin is logging visitors in or embedding a login form that runs on page load. Check the attribution.",
+      "cdn": {
+        "cloudflare": "Cache Rule: bypass cache when http.cookie contains \"wordpress_logged_in_\".",
+        "nginx": "Include wordpress_logged_in_ in the $skip_cache cookie map.",
+        "litespeed": "LiteSpeed Cache for WordPress handles logged-in users itself; do not add a server-level rule that caches them.",
+        "varnish": "Pass requests with wordpress_logged_in_ cookies."
+      },
+      "refs": []
+    },
+    {
+      "id": "post-password",
+      "kind": "cookie",
+      "match": ["prefix:wp-postpass_"],
+      "owner": "WordPress core",
+      "title": "Password-protected post cookie",
+      "why": "Set after a visitor enters a post password. The protected content must not be served from a shared cache to other visitors.",
+      "fix": "Expected on the password form submission. Bypass cache when the request carries it.",
+      "cdn": {
+        "cloudflare": "Cache Rule: bypass cache when http.cookie contains \"wp-postpass_\".",
+        "nginx": "Include wp-postpass_ in the $skip_cache cookie map.",
+        "litespeed": "Handled by LiteSpeed Cache for WordPress.",
+        "varnish": "Pass requests with wp-postpass_ cookies."
+      },
+      "refs": []
+    },
+    {
+      "id": "comment-author",
+      "kind": "cookie",
+      "match": ["prefix:comment_author_"],
+      "owner": "WordPress core",
+      "title": "Comment author cookie",
+      "why": "Set after a visitor posts a comment so the form can be prefilled and the pending comment shown to them.",
+      "fix": "Expected after commenting. Bypass cache when the request carries it, or disable the cookie consent checkbox behaviour if you do not need it.",
+      "cdn": {
+        "cloudflare": "Cache Rule: bypass cache when http.cookie contains \"comment_author_\".",
+        "nginx": "Include comment_author in the $skip_cache cookie map.",
+        "litespeed": "Handled by LiteSpeed Cache for WordPress (commenter vary).",
+        "varnish": "Pass requests with comment_author_ cookies."
+      },
+      "refs": []
+    },
+    {
+      "id": "polylang-language",
+      "kind": "cookie",
+      "match": ["exact:pll_language"],
+      "owner": "Polylang",
+      "title": "Polylang language cookie",
+      "why": "Polylang can remember the visitor's language in a cookie. When the language is already in the URL the cookie is not needed, but sending it makes responses uncacheable.",
+      "fix": "When the language comes from the URL (directory or subdomain), add define( 'PLL_COOKIE', false ); to wp-config.php to stop the cookie.",
+      "cdn": {
+        "cloudflare": "Keep the language in the URL so the cache key already separates languages.",
+        "nginx": "Keep the language in the URL; do not vary the cache on pll_language.",
+        "litespeed": "Check X-LiteSpeed-Cache after disabling the cookie.",
+        "varnish": "Strip pll_language from the request Cookie header when the language is in the URL."
+      },
+      "refs": ["https://polylang.pro/doc/php-constants/"]
+    },
+    {
+      "id": "wpml-language",
+      "kind": "cookie",
+      "match": ["exact:wp-wpml_current_language", "exact:_icl_current_language", "exact:wp-wpml_current_admin_language"],
+      "owner": "WPML",
+      "title": "WPML language cookie",
+      "why": "WPML stores the current language in a cookie for some features, such as language filtering for AJAX requests. A response that sets it is not stored by most caches.",
+      "fix": "Review WPML's cookie settings (WPML > Languages) and keep the cookie off public pages when the language is already in the URL.",
+      "cdn": {
+        "cloudflare": "Keep the language in the URL so the cache key separates languages.",
+        "nginx": "Do not vary the cache on the WPML cookie when the language is in the URL.",
+        "litespeed": "Check X-LiteSpeed-Cache after changing the setting.",
+        "varnish": "Strip the cookie from the request when the language is in the URL."
+      },
+      "refs": []
+    },
+    {
+      "id": "translatepress-language",
+      "kind": "cookie",
+      "match": ["exact:trp_language"],
+      "owner": "TranslatePress",
+      "title": "TranslatePress language cookie",
+      "why": "TranslatePress can store the visitor's language in a cookie. Sending it on every page makes responses uncacheable.",
+      "fix": "Keep the language in the URL and avoid features that set the cookie on page load.",
+      "cdn": {
+        "cloudflare": "Keep the language in the URL so the cache key separates languages.",
+        "nginx": "Do not vary the cache on trp_language when the language is in the URL.",
+        "litespeed": "Check X-LiteSpeed-Cache.",
+        "varnish": "Strip the cookie from the request when the language is in the URL."
+      },
+      "refs": []
+    },
+    {
+      "id": "edd-cart",
+      "kind": "cookie",
+      "match": ["exact:edd_items_in_cart"],
+      "owner": "Easy Digital Downloads",
+      "title": "Easy Digital Downloads cart cookie",
+      "why": "Set when the visitor has items in the EDD cart.",
+      "fix": "Expected after add to cart. If it appears on a first visit, something adds to the cart on page load.",
+      "cdn": {
+        "cloudflare": "Cache Rule: bypass cache when http.cookie contains \"edd_items_in_cart\".",
+        "nginx": "Include edd_items_in_cart in the $skip_cache cookie map.",
+        "litespeed": "Check X-LiteSpeed-Cache.",
+        "varnish": "Pass requests with edd_items_in_cart."
+      },
+      "refs": []
+    },
+    {
+      "id": "mailchimp-woocommerce",
+      "kind": "cookie",
+      "match": ["exact:mailchimp_landing_site", "exact:mailchimp_user_email", "exact:mailchimp_user_previous_email", "exact:mailchimp_campaign_id"],
+      "owner": "Mailchimp for WooCommerce",
+      "title": "Mailchimp for WooCommerce tracking cookie",
+      "why": "Mailchimp for WooCommerce sets campaign and landing-site cookies from PHP. When they are set on page load, every visitor's first page is uncacheable.",
+      "fix": "The plugin documents a filter, mailchimp_allowed_to_use_cookie, to turn its cookies off; return false for public page loads.",
+      "cdn": {
+        "cloudflare": "Responses with Set-Cookie are not cached under Cloudflare's default cache behavior; turn the cookie off in the plugin.",
+        "nginx": "Fix at the plugin; do not ignore Set-Cookie in fastcgi_cache.",
+        "litespeed": "Check X-LiteSpeed-Cache after the change.",
+        "varnish": "The built-in VCL does not cache responses with Set-Cookie."
+      },
+      "refs": []
+    },
+    {
+      "id": "litespeed-vary",
+      "kind": "cookie",
+      "match": ["exact:_lscache_vary"],
+      "owner": "LiteSpeed Cache",
+      "title": "LiteSpeed cache vary cookie",
+      "why": "LiteSpeed Cache for WordPress uses this cookie to split the cache by visitor state (logged in, commenter, cart). It is part of how LiteSpeed caches, not a defect, but other caches in front of LiteSpeed see a Set-Cookie.",
+      "fix": "Leave it to LiteSpeed. If a CDN sits in front, make sure it bypasses on the same states.",
+      "cdn": {
+        "cloudflare": "Bypass on _lscache_vary in a Cache Rule if Cloudflare caches HTML in front of LiteSpeed.",
+        "nginx": "Not applicable behind LiteSpeed.",
+        "litespeed": "Expected behaviour.",
+        "varnish": "Pass requests with _lscache_vary."
+      },
+      "refs": []
+    },
+    {
+      "id": "unknown-cookie",
+      "kind": "cookie",
+      "match": [],
+      "owner": "",
+      "title": "Cookie set on a public page",
+      "why": "Any Set-Cookie response header makes common caches skip storing the response: Cloudflare's default cache behavior, nginx fastcgi_cache and proxy_cache, and Varnish's built-in VCL all refuse it. Storing it would hand one visitor's cookie to everyone.",
+      "fix": "Find the code that sets the cookie (see attribution) and set it only on the request that needs it, or set it from JavaScript after load.",
+      "cdn": {
+        "cloudflare": "Fix at the origin. Ignoring Set-Cookie at the edge risks serving one visitor's cookie to others.",
+        "nginx": "Do not add Set-Cookie to fastcgi_ignore_headers unless you also use fastcgi_hide_header Set-Cookie and understand what breaks.",
+        "litespeed": "Check X-LiteSpeed-Cache and the LiteSpeed Cache debug log for the reason.",
+        "varnish": "The built-in VCL marks responses with Set-Cookie as uncacheable."
+      },
+      "refs": ["https://developers.cloudflare.com/cache/concepts/default-cache-behavior/", "https://nginx.org/en/docs/http/ngx_http_fastcgi_module.html#fastcgi_cache_valid"]
+    },
+    {
+      "id": "cache-control-nocache",
+      "kind": "header",
+      "match": ["exact:cache-control"],
+      "owner": "",
+      "title": "Cache-Control forbids shared caching",
+      "why": "private, no-store, no-cache, max-age=0 or s-maxage=0 tell shared caches not to store the response or to revalidate every time. Current WordPress nocache_headers() sends Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private plus an Expires date in 1984.",
+      "fix": "If a plugin calls nocache_headers() on a public page, check why: often it is a form, captcha or cart fragment that only needs it on submission. If raw header() calls send it, change the plugin setting or remove the header in the send_headers action only for pages that are safe to cache.",
+      "cdn": {
+        "cloudflare": "Cloudflare does not cache responses with Cache-Control private, no-store, no-cache or max-age=0 under its default cache behavior. A Cache Rule with an Edge TTL override can cache anyway; only do that for pages you have verified are identical for all anonymous visitors.",
+        "nginx": "fastcgi_cache honours Cache-Control and Expires unless listed in fastcgi_ignore_headers. Ignoring them caches pages the plugin asked not to cache; scope it to known-safe locations.",
+        "litespeed": "LiteSpeed Cache for WordPress uses its own X-LiteSpeed-Cache-Control header; check its debug log for the not-cacheable reason.",
+        "varnish": "The built-in VCL does not cache responses with Cache-Control private, no-cache or no-store."
+      },
+      "refs": ["https://developer.wordpress.org/reference/functions/nocache_headers/", "https://developers.cloudflare.com/cache/concepts/default-cache-behavior/"]
+    },
+    {
+      "id": "expires-past",
+      "kind": "header",
+      "match": ["exact:expires"],
+      "owner": "",
+      "title": "Expires date in the past",
+      "why": "Without Cache-Control max-age or s-maxage, an Expires date in the past means the response is already stale and is not stored.",
+      "fix": "Find the code that sends Expires (see attribution) and remove it for public pages, or send an explicit Cache-Control with s-maxage.",
+      "cdn": {
+        "cloudflare": "Cloudflare uses Cache-Control first; an expired Expires with no Cache-Control is treated as not cacheable.",
+        "nginx": "fastcgi_cache honours Expires unless fastcgi_ignore_headers Expires is set.",
+        "litespeed": "Check X-LiteSpeed-Cache.",
+        "varnish": "Varnish derives TTL from Expires when Cache-Control has no max-age."
+      },
+      "refs": []
+    },
+    {
+      "id": "vary-fragmenting",
+      "kind": "header",
+      "match": ["exact:vary"],
+      "owner": "",
+      "title": "Vary header fragments the cache",
+      "why": "Vary: Cookie or User-Agent tells caches that honour Vary to keep a separate copy for every distinct value, which on real traffic means almost every request misses. Vary: * means never reuse the response. Accept-Encoding is normal and harmless.",
+      "fix": "Remove the Vary header (see attribution) or narrow it. Serve device-specific markup with responsive CSS instead of Vary: User-Agent.",
+      "cdn": {
+        "cloudflare": "Cloudflare does not split its HTML cache on Vary: Cookie or User-Agent the way the origin asks; check that the origin does not rely on it for correctness.",
+        "nginx": "nginx stores one variant per Vary value and does not cache Vary: *.",
+        "litespeed": "LiteSpeed uses its own vary mechanism; avoid sending Vary: Cookie from PHP.",
+        "varnish": "Varnish honours Vary; Vary: Cookie or User-Agent makes the hit rate collapse."
+      },
+      "refs": []
+    },
+    {
+      "id": "surrogate-nocache",
+      "kind": "header",
+      "match": ["exact:x-accel-expires", "exact:surrogate-control", "exact:x-litespeed-cache-control"],
+      "owner": "",
+      "title": "Cache-specific header disables caching",
+      "why": "X-Accel-Expires: 0 (nginx), Surrogate-Control: no-store (Varnish, Fastly and others) and X-LiteSpeed-Cache-Control: no-cache tell a specific cache layer not to store the response, even when Cache-Control allows it.",
+      "fix": "Find the code that sends it (see attribution). nginx consumes X-Accel-Expires and does not forward it, so it may appear only in the PHP header list.",
+      "cdn": {
+        "cloudflare": "Not used by Cloudflare's cache; it affects the layer behind it.",
+        "nginx": "X-Accel-Expires: 0 disables fastcgi_cache and proxy_cache storage for the response.",
+        "litespeed": "X-LiteSpeed-Cache-Control: no-cache disables LiteSpeed's page cache for the response.",
+        "varnish": "Surrogate-Control is honoured by Varnish only with VCL that reads it."
+      },
+      "refs": []
+    },
+    {
+      "id": "session-started",
+      "kind": "session",
+      "match": [],
+      "owner": "PHP sessions (session_start)",
+      "title": "PHP session started on a public page",
+      "why": "session_start() sends a session cookie and, with the default session.cache_limiter=nocache, Cache-Control: no-store, no-cache. It also takes a per-visitor lock that serialises that visitor's requests.",
+      "fix": "Start the session only on the request that needs it. If the plugin cannot be changed, raise it with its author; WordPress itself does not use sessions.",
+      "cdn": {
+        "cloudflare": "Not cached while the response sets a cookie or no-store.",
+        "nginx": "Not cached while the response sets a cookie or no-store.",
+        "litespeed": "Not cached while the response sets a cookie.",
+        "varnish": "Not cached while the response sets a cookie."
+      },
+      "refs": ["https://www.php.net/manual/en/function.session-start.php"]
+    },
+    {
+      "id": "donotcachepage",
+      "kind": "constant",
+      "match": ["exact:DONOTCACHEPAGE"],
+      "owner": "WordPress page cache plugins",
+      "title": "DONOTCACHEPAGE is defined",
+      "why": "The convention used by WordPress page cache plugins: WP Super Cache, W3 Total Cache and WP Rocket skip storing the page when DONOTCACHEPAGE is true. It does not change HTTP headers, so a CDN or nginx cache does not see it.",
+      "fix": "Plugins such as forms, carts and membership tools define it on pages they consider dynamic. Check the attribution; if the page is safe to cache, change the plugin setting rather than undefining the constant.",
+      "cdn": {
+        "cloudflare": "Not visible to Cloudflare; it only affects WordPress page cache plugins.",
+        "nginx": "Not visible to nginx fastcgi_cache.",
+        "litespeed": "Check whether your LiteSpeed Cache version honours it in its debug log.",
+        "varnish": "Not visible to Varnish."
+      },
+      "refs": []
+    },
+    {
+      "id": "litespeed-nocache-api",
+      "kind": "api",
+      "match": ["exact:litespeed_control_set_nocache"],
+      "owner": "LiteSpeed Cache",
+      "title": "LiteSpeed no-cache API was called",
+      "why": "Code called do_action( 'litespeed_control_set_nocache' ), which tells LiteSpeed Cache for WordPress not to cache this response.",
+      "fix": "Check the caller and its reason string (see attribution).",
+      "cdn": {
+        "cloudflare": "Not visible to Cloudflare unless LiteSpeed also changes Cache-Control.",
+        "nginx": "Not applicable.",
+        "litespeed": "Expected to produce X-LiteSpeed-Cache-Control: no-cache.",
+        "varnish": "Not applicable."
+      },
+      "refs": []
+    },
+    {
+      "id": "status-not-cacheable",
+      "kind": "status",
+      "match": [],
+      "owner": "",
+      "title": "Status code is not cached by default",
+      "why": "Most page caches only store 200 responses by default. WordPress sends no-cache headers on 404 pages.",
+      "fix": "Check that the URL is the canonical one. A 404 for a missing asset or a bot probe is expected.",
+      "cdn": {
+        "cloudflare": "Cloudflare caches some status codes for short default TTLs; check cf-cache-status.",
+        "nginx": "fastcgi_cache_valid without status codes caches only 200, 301 and 302.",
+        "litespeed": "Check X-LiteSpeed-Cache.",
+        "varnish": "The built-in VCL caches a limited set of status codes."
+      },
+      "refs": []
+    },
+    {
+      "id": "logged-in-trace",
+      "kind": "context",
+      "match": [],
+      "owner": "",
+      "title": "Diagnostic request ran as a logged-in user",
+      "why": "The check is meant to see the page as an anonymous visitor. WordPress sends no-cache headers to logged-in users, so this result does not describe what visitors get.",
+      "fix": "Check for a plugin that authenticates requests by IP or header, or a reverse proxy that adds cookies.",
+      "cdn": {},
+      "refs": []
+    }
+  ]
+}

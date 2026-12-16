@@ -1,0 +1,50 @@
+<?xml version="1.0"?>
+<ruleset name="cache-blockers">
+	<description>WordPress Coding Standards for the plugin runtime code.</description>
+	<file>cache-blockers.php</file>
+	<file>uninstall.php</file>
+	<file>includes</file>
+	<file>tests/fixtures</file>
+	<arg name="extensions" value="php"/>
+	<arg value="sp"/>
+	<arg name="colors"/>
+
+	<config name="testVersion" value="7.4-"/>
+	<config name="minimum_wp_version" value="6.2"/>
+
+	<rule ref="WordPress"/>
+	<rule ref="PHPCompatibilityWP"/>
+
+	<rule ref="WordPress.WP.I18n">
+		<properties>
+			<property name="text_domain" type="array">
+				<element value="cache-blockers"/>
+			</property>
+		</properties>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals">
+		<properties>
+			<property name="prefixes" type="array">
+				<element value="cache_blockers"/>
+				<element value="CacheBlockers"/>
+				<element value="cb_fixture"/>
+			</property>
+		</properties>
+	</rule>
+	<!-- Fixture plugins exist to misbehave: they set cookies, start sessions and send raw headers on purpose. -->
+	<rule ref="WordPress.Security">
+		<exclude-pattern>tests/fixtures/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.Files.FileName">
+		<exclude-pattern>tests/fixtures/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound">
+		<exclude-pattern>tests/fixtures/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound">
+		<exclude-pattern>tests/fixtures/*</exclude-pattern>
+	</rule>
+	<rule ref="WordPress.WP.AlternativeFunctions">
+		<exclude-pattern>tests/fixtures/*</exclude-pattern>
+	</rule>
+</ruleset>

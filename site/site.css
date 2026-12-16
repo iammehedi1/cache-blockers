@@ -1,0 +1,56 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9efeb; color: #17201c; font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
+::selection { background: #c9d7f0; }
+a { color: #2a4b8d; text-underline-offset: 0.18em; }
+:focus-visible { outline: 2px solid #2a4b8d; outline-offset: 2px; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.9em; }
+.skip { position: absolute; left: 8px; top: -60px; padding: 10px 14px; background: #17201c; color: #fff; z-index: 10; }
+.skip:focus { top: 8px; }
+.top { background: #17201c; color: #fff; }
+.top-in { max-width: 1280px; margin: 0 auto; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; min-height: 56px; }
+.brand { margin: 0; font: 700 17px/1 "CB Archivo", sans-serif; letter-spacing: 0.01em; }
+.top nav { display: flex; gap: 4px; flex-wrap: wrap; }
+.top nav a { color: #fff; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; text-decoration: none; border-radius: 4px; }
+.top nav a:hover { background: rgb(255 255 255 / 12%); }
+.top nav a:focus-visible { outline-color: #fff; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 28px 20px 48px; }
+h1 { font: 700 30px/1.2 "CB Archivo", sans-serif; margin: 0 0 12px; max-width: 30ch; text-wrap: balance; }
+.lede { max-width: 75ch; margin: 0 0 10px; font-size: 16px; }
+.note { max-width: 75ch; margin: 0 0 24px; color: #4a5751; font-size: 14px; }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.scenarios h2, .evidence h2 { font: 700 16px/1.3 "CB Archivo", sans-serif; margin: 0 0 10px; }
+.evidence h3 { font: 700 15px/1.3 "CB Archivo", sans-serif; margin: 24px 0 8px; }
+.scenarios ul { list-style: none; margin: 0; padding: 0; border: 1px solid #8fa198; background: #fbfcfb; }
+.scenarios li + li { border-top: 1px solid #c3cfc8; }
+.scen { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.scen:hover { background: #eef3f0; }
+.scen[aria-pressed="true"] { background: #e4ece7; box-shadow: inset 0 0 0 2px #2a4b8d; font-weight: 600; }
+.scen-verdict { flex: none; font: 700 11px/1 "CB Archivo", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 6px 2px; border: 1.5px solid currentColor; border-radius: 3px; }
+.v-blocked { color: #b3261e; }
+.v-warnings { color: #855600; }
+.v-cacheable, .v-cached { color: #1e6b45; }
+.muted { padding: 12px; color: #4a5751; }
+.scenario-story { margin: 0 0 10px; max-width: 80ch; color: #4a5751; }
+#report:focus { outline: none; }
+.evidence { margin-top: 36px; }
+.evidence > p { max-width: 80ch; }
+.table-scroll { overflow-x: auto; border: 1px solid #8fa198; background: #fbfcfb; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 12px; border-bottom: 1px solid #c3cfc8; text-align: left; white-space: nowrap; }
+thead th { font: 600 12.5px/1.3 "CB Archivo", sans-serif; color: #4a5751; background: #e4ece7; }
+td.pass { color: #1e6b45; font-weight: 600; }
+td.fail { color: #b3261e; font-weight: 700; }
+td.none { color: #4a5751; }
+.checks { list-style: none; margin: 0; padding: 0; border: 1px solid #c3cfc8; background: #fbfcfb; max-width: 900px; }
+.checks li { padding: 7px 12px; border-top: 1px solid #c3cfc8; }
+.checks li:first-child { border-top: 0; }
+.mark { display: inline-block; min-width: 42px; font: 700 11px/1 "CB Archivo", sans-serif; letter-spacing: 0.06em; text-transform: uppercase; }
+.pass .mark { color: #1e6b45; }
+.fail .mark { color: #b3261e; }
+.info .mark { color: #44515c; }
+.foot { max-width: 1280px; margin: 0 auto; padding: 0 20px 32px; color: #4a5751; font-size: 13px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+  h1 { font-size: 24px; }
+}

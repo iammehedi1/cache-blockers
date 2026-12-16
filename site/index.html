@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cache Blockers: why is this WordPress page not cached?</title>
+<meta name="description" content="WordPress plugin that names the plugin, theme or mu-plugin that made a page uncacheable, with exact or inferred attribution. Demo of reports captured by CI on real WordPress.">
+<link rel="stylesheet" href="assets/panel.css">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#report">Skip to the report</a>
+<header class="top">
+  <div class="top-in">
+    <p class="brand">Cache Blockers</p>
+    <nav aria-label="Project">
+      <a href="https://github.com/iammehedi1/cache-blockers">Source</a>
+      <a href="https://github.com/iammehedi1/cache-blockers/releases/latest">Download zip</a>
+      <a id="run-link" href="https://github.com/iammehedi1/cache-blockers/actions">CI run</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>Why is this WordPress page not cached, and which plugin did it?</h1>
+  <p class="lede">A WordPress plugin for hosts and developers. It fetches a page as an anonymous visitor with a one-time signed token, traces that single request, and labels every cache blocker <strong>exact</strong> (a backtrace named the caller) or <strong>inferred</strong> (the header appeared inside one callback, plugin load, shortcode or block render).</p>
+  <p class="note" id="provenance">Every report below is real plugin output captured by CI from fixture plugins on a disposable WordPress site. The sites and plugins are synthetic test fixtures.</p>
+
+  <div class="layout">
+    <nav class="scenarios" aria-labelledby="scen-h">
+      <h2 id="scen-h">Fixture scenarios</h2>
+      <ul id="scenario-list"><li class="muted">Loading reports…</li></ul>
+    </nav>
+    <section id="report" tabindex="-1" aria-labelledby="report-h">
+      <h2 id="report-h" class="cbp-sr">Report</h2>
+      <p class="scenario-story" id="story"></p>
+      <div id="panel"></div>
+    </section>
+  </div>
+
+  <section class="evidence" aria-labelledby="ev-h">
+    <h2 id="ev-h">Test matrix for this build</h2>
+    <p>Each cell installs WordPress, the plugin zip, the fixture plugins and theme, then runs <code>wp cache-blockers check</code> for every scenario and asserts severity, confidence, window and the responsible component. Any blocker or warning a scenario does not expect fails the cell, so a plugin blamed for something it did not do is a failure too.</p>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Matrix results">
+      <table id="matrix"><caption class="cbp-sr">Scenario results per PHP and WordPress version</caption></table>
+    </div>
+    <h3>Production-safety checks</h3>
+    <ul id="security" class="checks"></ul>
+  </section>
+</main>
+<footer class="foot"><p>GPL-2.0-or-later. Built from commit <code id="commit">local</code>. <span id="built"></span></p></footer>
+<script src="assets/panel.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

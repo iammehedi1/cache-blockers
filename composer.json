@@ -1,0 +1,28 @@
+{
+    "name": "iammehedi1/cache-blockers",
+    "description": "WordPress plugin that explains why a page is not cached and which plugin, theme or mu-plugin caused it.",
+    "type": "wordpress-plugin",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://iammehedi1.github.io/cache-blockers/",
+    "require": {
+        "php": ">=7.4"
+    },
+    "require-dev": {
+        "php-stubs/wp-cli-stubs": "^2.11",
+        "phpcompatibility/phpcompatibility-wp": "^2.1",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^9.6",
+        "szepeviktor/phpstan-wordpress": "^2.0",
+        "wp-coding-standards/wpcs": "^3.1"
+    },
+    "scripts": {
+        "test": "phpunit",
+        "lint": "phpcs",
+        "analyse": "phpstan analyse --memory-limit=1G"
+    },
+    "config": {
+        "sort-packages": true,
+        "platform": { "php": "7.4.33" },
+        "allow-plugins": { "dealerdirect/phpcodesniffer-composer-installer": true }
+    }
+}

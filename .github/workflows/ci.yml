@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'ci/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static:
+    name: PHPCS, PHPStan, PHPUnit (PHP 8.3)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: composer
+      - run: composer install --no-interaction --no-progress
+      - run: vendor/bin/phpcs -q
+      - run: vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+      - run: vendor/bin/phpunit
+      - name: JavaScript syntax
+        run: node --check assets/panel.js && node --check site/demo.js
+
+  wordpress:
+    name: WordPress ${{ matrix.wp }} on PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { php: '7.4', wp: '6.2', primary: false }
+          - { php: '8.3', wp: 'latest', primary: true }
+          - { php: '8.5', wp: 'latest', primary: false }
+    services:
+      mariadb:
+        image: mariadb:11
+        env:
+          # Throwaway credentials for a CI-only container destroyed after the job.
+          MARIADB_ROOT_PASSWORD: fixture-root-pass
+          MARIADB_DATABASE: wp_fixture
+          MARIADB_USER: wp_fixture
+          MARIADB_PASSWORD: fixture-db-pass
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      WP_PATH: ${{ github.workspace }}/.fixture/wordpress
+      OUT: ${{ github.workspace }}/.fixture/out
+      WP_VERSION: ${{ matrix.wp }}
+      BASE_URL: http://127.0.0.1:11280
+      ZIP: ${{ github.workspace }}/build/cache-blockers.zip
+      DB_NAME: wp_fixture
+      DB_USER: wp_fixture
+      DB_PASS: fixture-db-pass
+      DB_HOST: 127.0.0.1:3306
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          extensions: mysqli, curl, zip
+          ini-values: memory_limit=256M
+          tools: composer, wp-cli
+      - name: Unit tests on this PHP version
+        run: |
+          composer install --no-interaction --no-progress
+          vendor/bin/phpunit
+      - name: Build the plugin zip
+        run: bin/build-zip.sh
+      - name: Generate a throwaway admin password
+        run: |
+          pass="$(openssl rand -hex 16)"
+          echo "::add-mask::$pass"
+          echo "ADMIN_PASS=$pass" >> "$GITHUB_ENV"
+      - name: Install WordPress, the zip, fixtures and pages; start the server
+        run: tests/e2e/setup.sh
+      - name: Attribution scenarios
+        run: tests/e2e/run.sh
+      - name: Production-safety checks
+        run: tests/e2e/security.sh
+      - name: Plugin Check (report only)
+        if: matrix.primary
+        continue-on-error: true
+        run: |
+          wp --path="$WP_PATH" plugin install plugin-check --activate --quiet
+          wp --path="$WP_PATH" plugin check cache-blockers --format=json > "$OUT/plugin-check.json" || true
+          wp --path="$WP_PATH" plugin deactivate plugin-check --quiet
+          head -c 4000 "$OUT/plugin-check.json"
+      - name: Uninstall removes everything
+        run: |
+          wp --path="$WP_PATH" plugin deactivate cache-blockers --quiet
+          wp --path="$WP_PATH" plugin uninstall cache-blockers --quiet
+          left="$(wp --path="$WP_PATH" db query "SELECT COUNT(*) FROM wp_options WHERE option_name LIKE '%cache_blockers%'" --skip-column-names)"
+          echo "options left: $left" | tee "$OUT/uninstall.txt"
+          test "$left" = 0
+      - name: PHP errors during the run
+        if: always()
+        run: |
+          if [ -s "$OUT/debug.log" ]; then cat "$OUT/debug.log"; fi
+          # Fail only on notices raised in this plugin's own files.
+          ! grep -E 'PHP (Fatal|Parse|Warning|Notice|Deprecated).*plugins/cache-blockers/' "$OUT/debug.log" 2>/dev/null
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: e2e-php${{ matrix.php }}-wp${{ matrix.wp }}
+          path: .fixture/out/
+          include-hidden-files: true
+      - uses: actions/upload-artifact@v7
+        if: matrix.primary
+        with:
+          name: cache-blockers-zip
+          path: build/cache-blockers.zip
+
+  pages:
+    name: Build and deploy Pages
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.static.result == 'success'
+    needs: [static, wordpress]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-*
+          path: capture
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+      - name: Build the site from this commit's captures
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: php site/build.php capture _site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+          name: github-pages-${{ github.run_attempt }}
+      - id: deploy
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: github-pages-${{ github.run_attempt }}
