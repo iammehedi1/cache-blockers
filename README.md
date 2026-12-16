@@ -106,10 +106,10 @@ CI matrix: WordPress 6.2 on PHP 7.4, latest WordPress on PHP 8.3 and 8.5, MariaD
 
 ## Related tools
 
-- [wp-hosting-doctor](https://github.com/iammehedi1/wp-hosting-doctor): WP-CLI health report for autoload, object cache, cron and memory.
-- [woo-cache-check](https://github.com/iammehedi1/woo-cache-check): cache rules for WooCommerce stores.
-- [request-path-inspector](https://github.com/iammehedi1/request-path-inspector): follows a request through CDN, proxy and origin.
-- [wp-incident-lab](https://github.com/iammehedi1/wp-incident-lab): reproducible WordPress incident scenarios.
+- [wp-hosting-doctor](https://github.com/iammehedi1/wp-hosting-doctor): Read-only WP-CLI checks for autoload, object cache, cron and PHP limits; use it when a cache blocker or cache drop-in problem points at hosting configuration.
+- [woo-cache-check](https://github.com/iammehedi1/woo-cache-check): GitHub Action and CLI that tests WooCommerce cache leaks; use it when an uncached page is part of a broader cart or session leak on a store.
+- [nginx-wp-lint](https://github.com/iammehedi1/nginx-wp-lint): WordPress-aware nginx config linter; use it when the report attributes a blocker to nginx or when fastcgi cache bypass rules need checking.
+- [request-path-inspector](https://github.com/iammehedi1/request-path-inspector): DevTools panel that reads response headers and cache layers; use it to confirm browser-observed headers and layer verdicts for a page the plugin flagged.
 
 ## Next
 
