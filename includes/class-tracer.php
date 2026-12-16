@@ -952,7 +952,8 @@ final class Tracer {
 	private function caller( array $frames ): array {
 		foreach ( $frames as $i => $frame ) {
 			$component = $this->components->resolve( $frame['file'] );
-			if ( in_array( $component['type'], array( 'core', 'self' ), true ) ) {
+			// Files outside the WordPress tree (server routers, auto_prepend files) own nothing here.
+			if ( in_array( $component['type'], array( 'core', 'self', 'unknown' ), true ) ) {
 				continue;
 			}
 			return array(
