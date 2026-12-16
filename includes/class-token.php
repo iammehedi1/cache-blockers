@@ -4,8 +4,9 @@
  *
  * Format: v1.<expiry unix time>.<32 hex request id>.<64 hex HMAC-SHA256>
  * The HMAC key is a random per-site secret stored in a non-autoloaded option.
- * A token is accepted once: the checker stores a pending marker for the request id
- * and the tracer deletes it before tracing.
+ * A token is accepted once: the checker stores a pending marker (a non-autoloaded option)
+ * for the request id, and consume() deletes it with one DELETE query. Only the request
+ * whose DELETE removed the row is traced, so concurrent replays cannot both pass.
  *
  * @package CacheBlockers
  */
@@ -87,8 +88,18 @@ final class Token {
 	 * @return array{token: string, rid: string}
 	 */
 	public static function issue(): array {
+		global $wpdb;
+		// Drop markers whose token has expired (checker failed before cleanup).
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- markers are never cached; see consume().
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d",
+				$wpdb->esc_like( self::PENDING_PREFIX ) . '%',
+				time()
+			)
+		);
 		$rid = bin2hex( random_bytes( 16 ) );
-		set_transient( self::PENDING_PREFIX . $rid, 1, self::TTL );
+		add_option( self::PENDING_PREFIX . $rid, (string) ( time() + self::TTL ), '', false );
 		return array(
 			'token' => self::sign( time() + self::TTL, $rid, self::secret( true ) ),
 			'rid'   => $rid,
@@ -102,11 +113,24 @@ final class Token {
 	 * @return string|null
 	 */
 	public static function consume( string $token ): ?string {
+		global $wpdb;
 		$rid = self::verify( $token, self::secret(), time() );
-		if ( null === $rid || ! get_transient( self::PENDING_PREFIX . $rid ) ) {
+		if ( null === $rid ) {
 			return null;
 		}
-		delete_transient( self::PENDING_PREFIX . $rid );
-		return $rid;
+		// Atomic: of two concurrent requests with the same token, only one DELETE affects the row.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the cache is cleared below.
+		$deleted = $wpdb->delete( $wpdb->options, array( 'option_name' => self::PENDING_PREFIX . $rid ) );
+		wp_cache_delete( self::PENDING_PREFIX . $rid, 'options' );
+		return 1 === $deleted ? $rid : null;
+	}
+
+	/**
+	 * Remove the pending marker of a request id (checker cleanup).
+	 *
+	 * @param string $rid Request id.
+	 */
+	public static function release( string $rid ): void {
+		delete_option( self::PENDING_PREFIX . $rid );
 	}
 }

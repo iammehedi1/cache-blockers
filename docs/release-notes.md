@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.0.1 (2026-12-16)
+
+**Security fix (medium).** `Token::consume()` checked the pending marker and deleted it in two steps, so two concurrent requests carrying the same token could both be traced. The marker is now a non-autoloaded option removed with a single `DELETE`; only the request whose delete affected the row is accepted. Expired markers are purged when a new token is issued, and the signed expiry still bounds validity. Thanks to the independent security review by CommandCode that found and confirmed this.
+
+**Checks:** PHPUnit 76 tests / 420 assertions (new: a second `consume()` of the same token returns null), PHPStan level 8 no errors, PHPCS clean, then the full CI matrix.
+
 ## 1.0.0 (2026-12-16)
 
 First public release.

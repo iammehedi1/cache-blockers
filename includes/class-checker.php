@@ -61,7 +61,7 @@ final class Checker {
 			$ms       = (int) round( ( microtime( true ) - $start ) * 1000 );
 
 			if ( is_wp_error( $response ) ) {
-				delete_transient( Token::PENDING_PREFIX . $issued['rid'] );
+				Token::release( $issued['rid'] );
 				return self::analyze(
 					$url,
 					array(
@@ -79,7 +79,7 @@ final class Checker {
 			$status  = (int) wp_remote_retrieve_response_code( $response );
 			$headers = self::headers( $response );
 			$trace   = self::wait_for_trace( $issued['rid'] );
-			delete_transient( Token::PENDING_PREFIX . $issued['rid'] );
+			Token::release( $issued['rid'] );
 
 			$location = Analyzer::values( $headers, 'location' )[0] ?? '';
 			if ( $status >= 300 && $status < 400 && '' !== $location && $hop < self::MAX_HOPS ) {

@@ -4,7 +4,7 @@ Tags: cache, performance, page cache, cdn, diagnostics
 Requires at least: 6.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -51,6 +51,9 @@ The response came from a cache layer (Cloudflare, nginx, Varnish, LiteSpeed) bef
 No. It does not change options other than its own two (a secret and the debug-header setting) and does not modify the page output. Tracing adds work only to the single request it signs.
 
 == Changelog ==
+
+= 1.0.1 =
+* Security: Single-use tokens are now consumed atomically: two concurrent requests with the same token can no longer both be traced. Found by an independent security review (CommandCode).
 
 = 1.0.0 =
 * First release: tracer with exact and inferred attribution, knowledge base with cache-layer remedies, Tools page, toolbar dialog, Site Health test, WP-CLI `check` and `explain` commands, optional signed debug header.

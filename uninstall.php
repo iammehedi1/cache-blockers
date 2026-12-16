@@ -15,7 +15,8 @@ global $wpdb;
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one-off cleanup on uninstall.
 $wpdb->query(
 	$wpdb->prepare(
-		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s",
+		"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s OR option_name LIKE %s",
+		$wpdb->esc_like( 'cache_blockers_pending_' ) . '%',
 		$wpdb->esc_like( '_transient_cache_blockers_' ) . '%',
 		$wpdb->esc_like( '_transient_timeout_cache_blockers_' ) . '%'
 	)
